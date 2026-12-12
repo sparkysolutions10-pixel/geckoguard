@@ -1,0 +1,77 @@
+# GeckoGuard 🦎🛡️
+
+**Autonomous Solana Portfolio & Liquidity Risk-Guard AI Agent powered by live CoinGecko Onchain & Market Data.**
+
+Built for the **CoinGecko × Superteam Solana Hackathon** (*AI Agents with CoinGecko Data* track, Dec 2026).
+
+---
+
+## How CoinGecko API Is Used
+
+GeckoGuard never invents market numbers. Every risk decision in [`src/agent.ts`](src/agent.ts) is strictly grounded in live responses from [`src/coingecko.ts`](src/coingecko.ts) and attaches exact `DataCitation` records (endpoint, API tier, pool address, UTC timestamp):
+
+- **Market Prices & 24h Volume:** `GET /simple/token_price/solana`
+- **Onchain Solana DEX Pool Liquidity:** `GET /onchain/networks/solana/tokens/{mint}/pools`
+- **Token Security & GT Score:** `GET /onchain/networks/solana/tokens/{mint}/info`
+- **24h Hourly OHLCV Candles:** `GET /onchain/networks/solana/pools/{pool}/ohlcv/hour?limit=24` (used to compute realized hourly volatility and drawdown-from-high)
+
+Data [Powered by CoinGecko API](https://www.coingecko.com/en/api).
+
+---
+
+## How Solana Is Used
+
+1. **Live RPC Wallet & SPL Token Scanner (`src/solana.ts`):** Queries `getBalance` and `getParsedTokenAccountsByOwner` on Solana (`mainnet-beta` or `devnet`) to scan every held SPL mint in real time.
+2. **Solana Actions / Blinks (`GET /actions.json`, `GET/POST /api/actions/protect`):** Implements the Solana Actions spec (`X-Action-Version: 2.1.3`), returning a signable base64-serialized Solana `Transaction` containing an on-chain `MemoSq4g...` risk-attestation instruction (plus optional protective transfer).
+
+---
+
+## Quickstart
+
+```bash
+git clone <repo-url>
+cd geckoguard
+npm install
+cp .env.example .env   # Add your COINGECKO_PRO_API_KEY (or COINGECKO_DEMO_API_KEY)
+```
+
+### Run Unit Tests & Typecheck
+
+```bash
+npm run typecheck
+npm test
+npm run build
+```
+
+### Start Dashboard + Solana Action Server
+
+```bash
+npm run dev
+# Open http://localhost:3080
+```
+
+### Run CLI Agent
+
+```bash
+# Evaluate a single Solana SPL token
+npm run agent -- JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN --token
+
+# Scan a live Solana wallet's holdings
+npm run agent -- <SOLANA_WALLET_PUBKEY>
+```
+
+---
+
+## Screenshots
+
+### 1. Live Token Risk Assessment (`JUP` — `SAFE (HOLD)`)
+![GeckoGuard JUP Assessment](docs/screenshots/jup-safe-assessment.png)
+
+### 2. Solana Action (Blink) Protective Exit Transaction (`BONK`)
+![GeckoGuard BONK Solana Blink](docs/screenshots/bonk-solana-blink.png)
+
+---
+
+## License
+
+MIT

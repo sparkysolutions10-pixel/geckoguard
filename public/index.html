@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeckoGuard — Grounded Solana Risk-Guard AI Agent</title>
+  <style>
+    :root {
+      --bg: #f8fafd;
+      --surface: #ffffff;
+      --border: #e1e6ef;
+      --text: #111827;
+      --muted: #5f6368;
+      --primary: #1a73e8;
+      --green: #137333;
+      --green-bg: #e6f4ea;
+      --amber: #b06000;
+      --amber-bg: #fef7e0;
+      --red: #c5221f;
+      --red-bg: #fce8e6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: #0b101b; color: #4ade80;
+      display: grid; place-items: center; font-weight: 800; font-size: 16px;
+      border: 1px solid #22c55e;
+    }
+    .badge {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: #eef2ff; color: var(--primary); font-weight: 600;
+    }
+    main { max-width: 1100px; margin: 24px auto; padding: 0 20px 48px; display: grid; gap: 20px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+    }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, button {
+      font: inherit; border-radius: 10px; padding: 10px 14px;
+      border: 1px solid var(--border);
+    }
+    input { flex: 1; min-width: 220px; background: #fff; }
+    button {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+      font-weight: 600; cursor: pointer;
+    }
+    button.secondary {
+      background: #fff; color: var(--text); border-color: var(--border);
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .policy-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px; margin-top: 12px;
+    }
+    .policy-item label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .policy-item input { width: 100%; min-width: 0; padding: 8px 10px; }
+    .pill {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 700;
+    }
+    .SAFE { background: var(--green-bg); color: var(--green); }
+    .WARN { background: var(--amber-bg); color: var(--amber); }
+    .TRIGGER_PROTECT { background: var(--red-bg); color: var(--red); }
+    .metrics {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px; margin: 14px 0;
+    }
+    .metric-box {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px;
+    }
+    .metric-label { font-size: 12px; color: var(--muted); }
+    .metric-val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .cite {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; background: var(--bg); padding: 8px 10px;
+      border-radius: 8px; border: 1px solid var(--border); margin-top: 6px;
+      word-break: break-all;
+    }
+    footer {
+      text-align: center; font-size: 13px; color: var(--muted);
+      padding: 16px; border-top: 1px solid var(--border); background: var(--surface);
+    }
+    footer a { color: var(--primary); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">GG</div>
+      <div>
+        <div style="font-weight:700;font-size:17px;">GeckoGuard</div>
+        <div style="font-size:12px;color:var(--muted);">Grounded Solana Risk-Guard AI Agent</div>
+      </div>
+    </div>
+    <div class="row">
+      <span id="statusBadge" class="badge">Connecting...</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Evaluate Solana Token or Scan Live Wallet</h2>
+      <div class="row" style="margin-bottom:10px;">
+        <button class="secondary" onclick="evalPreset('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN')">JUP</button>
+        <button class="secondary" onclick="evalPreset('So11111111111111111111111111111111111111112')">SOL</button>
+        <button class="secondary" onclick="evalPreset('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')">BONK</button>
+        <button class="secondary" onclick="evalPreset('EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm')">WIF</button>
+      </div>
+      <div class="row">
+        <input id="mintInput" value="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" placeholder="Enter Solana SPL Mint Address" />
+        <button id="evalBtn" onclick="evaluateMint()">Evaluate Token</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <input id="walletInput" placeholder="Or enter Solana Wallet Pubkey (scans live SPL holdings)" />
+        <button id="walletBtn" class="secondary" onclick="scanWallet()">Scan Wallet</button>
+      </div>
+
+      <div class="policy-grid">
+        <div class="policy-item">
+          <label>Min Pool Liquidity (USD)</label>
+          <input id="minLiquidity" type="number" value="100000" />
+        </div>
+        <div class="policy-item">
+          <label>Max 24h Drawdown (%)</label>
+          <input id="maxDrawdown" type="number" value="12" />
+        </div>
+        <div class="policy-item">
+          <label>Max Hourly Volatility (%)</label>
+          <input id="maxVolatility" type="number" value="6" />
+        </div>
+        <div class="policy-item">
+          <label>Min CoinGecko GT Score</label>
+          <input id="minGtScore" type="number" value="50" />
+        </div>
+      </div>
+    </section>
+
+    <section id="resultCard" class="card" style="display:none;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="resTitle" style="margin:0;">Assessment</h2>
+        <span id="resPill" class="pill">SAFE</span>
+      </div>
+      <p id="resSummary" style="margin:10px 0;"></p>
+      <div id="resMetrics" class="metrics"></div>
+      <div class="row" style="margin-top:10px;">
+        <button id="blinkBtn" class="secondary" onclick="buildBlinkTx()">Generate Solana Action (Blink) Tx</button>
+        <a id="explorerLink" href="#" target="_blank" rel="noopener" style="font-size:13px;color:var(--primary);font-weight:600;">View Pool / Token on Solscan ↗</a>
+      </div>
+      <div id="blinkBox" style="display:none;margin-top:12px;"></div>
+      <h3 style="font-size:14px;margin:16px 0 6px;">Grounded CoinGecko Citations</h3>
+      <div id="resCitations"></div>
+    </section>
+
+    <section id="walletCard" class="card" style="display:none;">
+      <h2>Wallet Holdings Risk Scan</h2>
+      <div id="walletList"></div>
+    </section>
+  </main>
+
+  <footer>
+    Market &amp; Onchain DEX Data <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a> ·
+    Built for Solana AI Agents
+  </footer>
+
+  <script>
+    function policyParams() {
+      const p = new URLSearchParams({
+        minLiquidity: document.getElementById("minLiquidity").value,
+        maxDrawdown: document.getElementById("maxDrawdown").value,
+        maxVolatility: document.getElementById("maxVolatility").value,
+        minGtScore: document.getElementById("minGtScore").value,
+      });
+      return p.toString();
+    }
+
+    async function loadHealth() {
+      const res = await fetch("/api/health");
+      const data = await res.json();
+      document.getElementById("statusBadge").textContent =
+        `CoinGecko: ${data.coingeckoTier} | Solana: ${data.solanaCluster}`;
+    }
+
+    function evalPreset(mint) {
+      document.getElementById("mintInput").value = mint;
+      evaluateMint();
+    }
+
+    async function evaluateMint() {
+      const mint = document.getElementById("mintInput").value.trim();
+      if (!mint) return;
+      const btn = document.getElementById("evalBtn");
+      btn.disabled = true; btn.textContent = "Evaluating...";
+      try {
+        const res = await fetch(`/api/evaluate?mint=${encodeURIComponent(mint)}&${policyParams()}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Request failed");
+        renderAssessment(data.assessment);
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = "Evaluate Token";
+      }
+    }
+
+    function renderAssessment(a) {
+      const card = document.getElementById("resultCard");
+      card.style.display = "block";
+      document.getElementById("resTitle").textContent = `${a.symbol} — ${a.name}`;
+      const pill = document.getElementById("resPill");
+      pill.textContent = `${a.verdict} (${a.recommendedAction})`;
+      pill.className = `pill ${a.verdict}`;
+      document.getElementById("resSummary").textContent = a.summary;
+
+      const m = a.metrics;
+      document.getElementById("resMetrics").innerHTML = [
+        ["Price (USD)", `$${m.priceUsd}`],
+        ["24h Change", `${m.priceChange24hPct}%`],
+        ["Pool Liquidity", `$${Number(m.topPoolLiquidityUsd).toLocaleString()}`],
+        ["24h Drawdown", `${m.drawdownFromHighPct}%`],
+        ["Hourly Volatility", `${m.volatility24hPct}%`],
+        ["CoinGecko GT Score", m.gtScore !== null && m.gtScore !== undefined ? Number(m.gtScore).toFixed(1) : "N/A"],
+      ].map(([k, v]) => `<div class="metric-box"><div class="metric-label">${k}</div><div class="metric-val">${v}</div></div>`).join("");
+
+      const exp = document.getElementById("explorerLink");
+      exp.href = m.topPoolAddress
+        ? `https://solscan.io/account/${m.topPoolAddress}`
+        : `https://solscan.io/token/${a.mint}`;
+
+      document.getElementById("resCitations").innerHTML = a.citations
+        .map((c) => `<div class="cite">[${c.tier}] ${c.endpoint}${c.poolAddress ? " (pool " + c.poolAddress + ")" : ""} @ ${c.fetchedAt}</div>`)
+        .join("");
+      document.getElementById("blinkBox").style.display = "none";
+    }
+
+    async function buildBlinkTx() {
+      const mint = document.getElementById("mintInput").value.trim();
+      const account = document.getElementById("walletInput").value.trim() || "11111111111111111111111111111111";
+      const box = document.getElementById("blinkBox");
+      box.style.display = "block";
+      box.innerHTML = `<div class="cite">Building Solana Action transaction for ${account}...</div>`;
+      const res = await fetch(`/api/actions/protect?mint=${encodeURIComponent(mint)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account }),
+      });
+      const data = await res.json();
+      box.innerHTML = res.ok
+        ? `<div class="cite"><strong>Solana Action Tx (Base64):</strong><br/>${data.transaction}<br/><br/><strong>Message:</strong> ${data.message}</div>`
+        : `<div class="cite">Error: ${data.error}</div>`;
+    }
+
+    async function scanWallet() {
+      const addr = document.getElementById("walletInput").value.trim();
+      if (!addr) return alert("Enter a Solana wallet public key");
+      const btn = document.getElementById("walletBtn");
+      btn.disabled = true; btn.textContent = "Scanning...";
+      try {
+        const res = await fetch(`/api/wallet?address=${encodeURIComponent(addr)}&${policyParams()}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Scan failed");
+        const wc = document.getElementById("walletCard");
+        wc.style.display = "block";
+        document.getElementById("walletList").innerHTML = data.assessments.map((item) => `
+          <div class="cite">
+            <span class="pill ${item.assessment.verdict}">${item.assessment.verdict}</span>
+            <strong> ${item.assessment.symbol}</strong> (Balance: ${item.holding.uiAmount}) — ${item.assessment.summary}
+          </div>
+        `).join("");
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = "Scan Wallet";
+      }
+    }
+
+    loadHealth();
+    evaluateMint();
+  </script>
+</body>
+</html>

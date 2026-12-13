@@ -130,8 +130,13 @@ export class CoinGeckoClient {
   }
 
   private async getJson<T>(endpoint: string): Promise<{ data: T; citation: DataCitation }> {
-    const url = `${this.baseUrl}${endpoint}`;
-    const res = await this.fetchImpl(url, { headers: this.headers });
+    const isOnchain = endpoint.startsWith("/onchain/");
+    const useGeckoTerminalPublic = this.tier !== "pro" && isOnchain;
+    const url = useGeckoTerminalPublic
+      ? `https://api.geckoterminal.com/api/v2${endpoint.replace(/^\/onchain/, "")}`
+      : `${this.baseUrl}${endpoint}`;
+    const headers = useGeckoTerminalPublic ? { Accept: "application/json" } : this.headers;
+    const res = await this.fetchImpl(url, { headers });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       throw new Error(`CoinGecko ${endpoint} HTTP ${res.status}: ${body.slice(0, 180)}`);

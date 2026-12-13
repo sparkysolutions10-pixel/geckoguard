@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PublicKey } from "@solana/web3.js";
 import { loadDotEnv } from "./env.js";
 import { CoinGeckoClient, SOLANA_KNOWN_TOKENS } from "./coingecko.js";
 import { SolanaService } from "./solana.js";
@@ -58,6 +59,15 @@ function parsePolicy(params: URLSearchParams): RiskPolicy {
   };
 }
 
+function isValidSolanaPubkey(value: string): boolean {
+  try {
+    new PublicKey(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, any>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
@@ -102,6 +112,10 @@ const server = http.createServer(async (req, res) => {
       const mint =
         reqUrl.searchParams.get("mint")?.trim() ||
         "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+      if (!isValidSolanaPubkey(mint)) {
+        sendJson(res, 400, { error: "Invalid Solana mint address" });
+        return;
+      }
       const policy = parsePolicy(reqUrl.searchParams);
       const metrics = await coingecko.getSolanaTokenMetrics(mint);
       const assessment = evaluateTokenRisk(metrics, policy);
@@ -113,6 +127,10 @@ const server = http.createServer(async (req, res) => {
       const address = reqUrl.searchParams.get("address")?.trim();
       if (!address) {
         sendJson(res, 400, { error: "Missing required ?address=<SOLANA_PUBKEY>" });
+        return;
+      }
+      if (!isValidSolanaPubkey(address)) {
+        sendJson(res, 400, { error: "Invalid Solana wallet address" });
         return;
       }
       const policy = parsePolicy(reqUrl.searchParams);
@@ -177,13 +195,17 @@ const server = http.createServer(async (req, res) => {
     if (method === "POST" && reqUrl.pathname === "/api/actions/protect") {
       const body = await readJsonBody(req);
       const account = String(body.account ?? "").trim();
-      if (!account) {
-        sendJson(res, 400, { error: "Missing Solana `account` in Action POST body" });
+      if (!account || !isValidSolanaPubkey(account)) {
+        sendJson(res, 400, { error: "Missing or invalid Solana `account` in Action POST body" });
         return;
       }
       const mint =
         reqUrl.searchParams.get("mint")?.trim() ||
         "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+      if (!isValidSolanaPubkey(mint)) {
+        sendJson(res, 400, { error: "Invalid Solana mint address" });
+        return;
+      }
       const metrics = await coingecko.getSolanaTokenMetrics(mint);
       const assessment = evaluateTokenRisk(metrics);
       const memoText = `GeckoGuard|${assessment.symbol}|${assessment.verdict}|$${assessment.metrics.priceUsd}|liq=$${assessment.metrics.topPoolLiquidityUsd}|dd=${assessment.metrics.drawdownFromHighPct}%|cg=${assessment.evaluatedAt}`;

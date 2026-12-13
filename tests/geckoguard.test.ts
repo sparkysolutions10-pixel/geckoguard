@@ -114,6 +114,19 @@ describe("GeckoGuard — CoinGecko Grounding & Solana Policy Engine", () => {
     expect(riskyRes.verdict).toBe("TRIGGER_PROTECT");
     expect(riskyRes.recommendedAction).toBe("PROTECT_VIA_BLINK");
     expect(riskyRes.violations.length).toBe(3);
+
+    const unindexedToken: TokenPoolMetrics = {
+      ...safeToken,
+      symbol: "GHOST",
+      priceUsd: 0,
+      topPoolAddress: null,
+      topPoolDex: null,
+      topPoolLiquidityUsd: 0,
+      gtScore: null,
+    };
+    const unindexedRes = evaluateTokenRisk(unindexedToken, DEFAULT_RISK_POLICY);
+    expect(unindexedRes.verdict).toBe("TRIGGER_PROTECT");
+    expect(unindexedRes.violations.some((v) => v.rule === "NO_INDEXED_DEX_POOL")).toBe(true);
   });
 
   it("builds a valid serializable Solana Action (Blink) Memo transaction", async () => {

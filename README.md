@@ -29,7 +29,7 @@ Data [Powered by CoinGecko API](https://www.coingecko.com/en/api).
 ## Quickstart
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/sparkysolutions10-pixel/geckoguard.git
 cd geckoguard
 npm install
 cp .env.example .env   # Add your COINGECKO_PRO_API_KEY (or COINGECKO_DEMO_API_KEY)

@@ -58,10 +58,14 @@ export function evaluateTokenRisk(
 ): AgentRiskAssessment {
   const violations: PolicyViolation[] = [];
 
-  if (
-    metrics.topPoolAddress !== null &&
-    metrics.topPoolLiquidityUsd < policy.minPoolLiquidityUsd
-  ) {
+  if (metrics.topPoolAddress === null) {
+    violations.push({
+      rule: "NO_INDEXED_DEX_POOL",
+      observed: "No indexed Solana DEX pool found",
+      threshold: `>= $${policy.minPoolLiquidityUsd.toLocaleString("en-US")}`,
+      severity: metrics.priceUsd === 0 ? "CRITICAL" : "WARN",
+    });
+  } else if (metrics.topPoolLiquidityUsd < policy.minPoolLiquidityUsd) {
     violations.push({
       rule: "MIN_POOL_LIQUIDITY_USD",
       observed: `$${metrics.topPoolLiquidityUsd.toLocaleString("en-US")}`,

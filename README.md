@@ -2,6 +2,9 @@
 
 **Autonomous Solana Portfolio & Liquidity Risk-Guard AI Agent powered by live CoinGecko Onchain & Market Data.**
 
+- **Live Hosted App & Blink Endpoint:** https://geckoguard.onrender.com
+- **Solana Actions Spec:** https://geckoguard.onrender.com/actions.json
+
 Built for the **CoinGecko × Superteam Solana Hackathon** (*AI Agents with CoinGecko Data* track, Dec 2026).
 
 ---

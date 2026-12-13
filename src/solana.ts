@@ -13,6 +13,19 @@ export const MEMO_PROGRAM_ID = new PublicKey(
   "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 );
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
+export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const JUPITER_LITE_API = "https://lite-api.jup.ag/swap/v1";
+
+export interface JupiterExitQuote {
+  inputMint: string;
+  outputMint: string;
+  inAmount: string;
+  outAmount: string;
+  outUsdcUi: number;
+  priceImpactPct: number;
+  routeLabels: string[];
+  rawQuote: Record<string, any>;
+}
 
 export interface WalletTokenHolding {
   mint: string;
@@ -128,5 +141,108 @@ export class SolanaService {
       transactionBase64: serialized.toString("base64"),
       blockhash,
     };
+  }
+
+  /**
+   * Fetch a live Jupiter Swap-to-USDC protective exit quote for any SPL mint.
+   */
+  public async getJupiterExitQuote(opts: {
+    inputMint: string;
+    amountAtomic: string;
+    slippageBps?: number;
+  }): Promise<JupiterExitQuote> {
+    const slippageBps = opts.slippageBps ?? 100;
+    const url = `${JUPITER_LITE_API}/quote?inputMint=${encodeURIComponent(
+      opts.inputMint
+    )}&outputMint=${USDC_MINT}&amount=${encodeURIComponent(
+      opts.amountAtomic
+    )}&slippageBps=${slippageBps}`;
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`Jupiter quote HTTP ${res.status}: ${txt.slice(0, 140)}`);
+    }
+    const raw = (await res.json()) as Record<string, any>;
+    const routeLabels: string[] = Array.isArray(raw.routePlan)
+      ? raw.routePlan
+          .map((step: any) => step?.swapInfo?.label)
+          .filter((x: unknown): x is string => typeof x === "string")
+      : [];
+    const outAmount = String(raw.outAmount ?? "0");
+    return {
+      inputMint: opts.inputMint,
+      outputMint: USDC_MINT,
+      inAmount: String(raw.inAmount ?? opts.amountAtomic),
+      outAmount,
+      outUsdcUi: Number((Number(outAmount) / 1e6).toFixed(4)),
+      priceImpactPct: Number((Number(raw.priceImpactPct ?? 0) * 100).toFixed(4)),
+      routeLabels,
+      rawQuote: raw,
+    };
+  }
+
+  /**
+   * Build a signable Solana Action (Blink) transaction:
+   * uses a live Jupiter Swap-to-USDC transaction when a route exists,
+   * or falls back to an on-chain Memo risk-attestation transaction.
+   */
+  public async buildJupiterSwapActionTx(opts: {
+    account: string;
+    inputMint: string;
+    amountAtomic: string;
+    fallbackMemoText: string;
+    slippageBps?: number;
+  }): Promise<{
+    transactionBase64: string;
+    mode: "jupiter_swap" | "memo_proof";
+    outUsdcUi?: number;
+    priceImpactPct?: number;
+    routeLabels?: string[];
+  }> {
+    if (opts.inputMint === USDC_MINT) {
+      const memo = await this.buildProtectiveActionTx({
+        account: opts.account,
+        memoText: opts.fallbackMemoText,
+      });
+      return { transactionBase64: memo.transactionBase64, mode: "memo_proof" };
+    }
+
+    try {
+      const quote = await this.getJupiterExitQuote({
+        inputMint: opts.inputMint,
+        amountAtomic: opts.amountAtomic,
+        slippageBps: opts.slippageBps,
+      });
+      const swapRes = await fetch(`${JUPITER_LITE_API}/swap`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          quoteResponse: quote.rawQuote,
+          userPublicKey: new PublicKey(opts.account).toBase58(),
+          wrapAndUnwrapSol: true,
+          dynamicComputeUnitLimit: true,
+        }),
+      });
+      if (swapRes.ok) {
+        const swapJson = (await swapRes.json()) as { swapTransaction?: string };
+        if (swapJson.swapTransaction) {
+          return {
+            transactionBase64: swapJson.swapTransaction,
+            mode: "jupiter_swap",
+            outUsdcUi: quote.outUsdcUi,
+            priceImpactPct: quote.priceImpactPct,
+            routeLabels: quote.routeLabels,
+          };
+        }
+      }
+    } catch {
+      // Fall back to deterministic on-chain Memo proof if Jupiter route is unavailable
+    }
+
+    const memo = await this.buildProtectiveActionTx({
+      account: opts.account,
+      memoText: opts.fallbackMemoText,
+    });
+    return { transactionBase64: memo.transactionBase64, mode: "memo_proof" };
   }
 }

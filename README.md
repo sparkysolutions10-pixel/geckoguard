@@ -12,6 +12,7 @@ GeckoGuard never invents market numbers. Every risk decision in [`src/agent.ts`]
 
 - **Market Prices & 24h Volume:** `GET /simple/token_price/solana`
 - **Onchain Solana DEX Pool Liquidity:** `GET /onchain/networks/solana/tokens/{mint}/pools`
+- **Autonomous Long-Tail Trending Pool Radar:** `GET /onchain/networks/solana/trending_pools` (45s background loop + live SSE `/api/stream`)
 - **Token Security & GT Score:** `GET /onchain/networks/solana/tokens/{mint}/info`
 - **24h Hourly OHLCV Candles:** `GET /onchain/networks/solana/pools/{pool}/ohlcv/hour?limit=24` (used to compute realized hourly volatility and drawdown-from-high)
 
@@ -22,7 +23,7 @@ Data [Powered by CoinGecko API](https://www.coingecko.com/en/api).
 ## How Solana Is Used
 
 1. **Live RPC Wallet & SPL Token Scanner (`src/solana.ts`):** Queries `getBalance` and `getParsedTokenAccountsByOwner` on Solana (`mainnet-beta` or `devnet`) to scan every held SPL mint in real time.
-2. **Solana Actions / Blinks (`GET /actions.json`, `GET/POST /api/actions/protect`):** Implements the Solana Actions spec (`X-Action-Version: 2.1.3`), returning a signable base64-serialized Solana `Transaction` containing an on-chain `MemoSq4g...` risk-attestation instruction (plus optional protective transfer).
+2. **Solana Actions / Blinks + Jupiter Swap-to-USDC (`GET /actions.json`, `GET/POST /api/actions/protect`):** Implements the Solana Actions spec (`X-Action-Version: 2.1.3`), generating either a live **Jupiter Swap-to-USDC** protective exit transaction (`lite-api.jup.ag/swap/v1`) or an on-chain `MemoSq4g...` risk-attestation transaction.
 
 ---
 
@@ -69,6 +70,17 @@ npm run agent -- <SOLANA_WALLET_PUBKEY>
 
 ### 2. Solana Action (Blink) Protective Exit Transaction (`BONK`)
 ![GeckoGuard BONK Solana Blink](docs/screenshots/bonk-solana-blink.png)
+
+### 3. Autonomous Long-Tail Pool Radar + Jupiter Exit-to-USDC Blink
+![GeckoGuard Autonomous Radar and Jupiter Blink](docs/screenshots/autonomous-radar-jupiter-blink.png)
+
+---
+
+## One-Click Cloud Deploy (Render)
+
+Deploy your own live instance in 2 clicks using [`render.yaml`](render.yaml):
+
+- [Deploy GeckoGuard to Render](https://render.com/deploy?repo=https://github.com/sparkysolutions10-pixel/geckoguard)
 
 ---
 

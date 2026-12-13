@@ -31,6 +31,18 @@ export interface TokenPoolMetrics {
   citations: DataCitation[];
 }
 
+export interface TrendingPoolItem {
+  poolAddress: string;
+  pairName: string;
+  dex: string;
+  baseTokenMint: string;
+  priceUsd: number;
+  reserveUsd: number;
+  volume24hUsd: number;
+  priceChange24hPct: number;
+  citation: DataCitation;
+}
+
 export interface CoinGeckoClientConfig {
   proApiKey?: string;
   demoApiKey?: string;
@@ -279,5 +291,35 @@ export class CoinGeckoClient {
       computedDrawdownFromHighPct: stats.drawdownFromHighPct,
       citations,
     };
+  }
+
+  /**
+   * Fetch live trending Solana DEX pools via CoinGecko Onchain / GeckoTerminal API.
+   */
+  public async getSolanaTrendingPools(limit = 6): Promise<TrendingPoolItem[]> {
+    const endpoint = "/onchain/networks/solana/trending_pools?page=1";
+    const res = await this.getJson<{ data?: Array<any> }>(endpoint);
+    const rows = (res.data?.data ?? []).slice(0, limit);
+    return rows
+      .map((item) => {
+        const attrs = item.attributes ?? {};
+        const baseId = String(item.relationships?.base_token?.data?.id ?? "");
+        const baseTokenMint = baseId.replace(/^solana_/, "");
+        return {
+          poolAddress: String(attrs.address ?? ""),
+          pairName: String(attrs.name ?? "UNKNOWN / SOL"),
+          dex: String(item.relationships?.dex?.data?.id ?? "solana-dex"),
+          baseTokenMint,
+          priceUsd: Number(attrs.base_token_price_usd ?? 0),
+          reserveUsd: Number(attrs.reserve_in_usd ?? 0),
+          volume24hUsd: Number(attrs.volume_usd?.h24 ?? 0),
+          priceChange24hPct: Number(attrs.price_change_percentage?.h24 ?? 0),
+          citation: {
+            ...res.citation,
+            poolAddress: String(attrs.address ?? "") || undefined,
+          },
+        };
+      })
+      .filter((r) => Boolean(r.baseTokenMint && r.poolAddress));
   }
 }

@@ -21,6 +21,87 @@ const PORT = Number(process.env.PORT ?? 3080);
 const coingecko = new CoinGeckoClient();
 const solana = new SolanaService();
 
+interface AutonomousScanItem {
+  id: string;
+  scannedAt: string;
+  mint: string;
+  symbol: string;
+  pairName: string;
+  dex: string;
+  verdict: string;
+  recommendedAction: string;
+  priceUsd: number;
+  liquidityUsd: number;
+  drawdownPct: number;
+  volatilityPct: number;
+  summary: string;
+  citationsCount: number;
+}
+
+let lastScanAt: string | null = null;
+let activeScanPromise: Promise<void> | null = null;
+let latestTrendingScans: AutonomousScanItem[] = [];
+const autonomousFeed: AutonomousScanItem[] = [];
+const sseClients = new Set<http.ServerResponse>();
+
+function broadcastSse(event: string, payload: unknown): void {
+  const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(frame);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+async function runAutonomousScanCycle(): Promise<void> {
+  if (activeScanPromise) return activeScanPromise;
+  activeScanPromise = (async () => {
+    try {
+      const trending = await coingecko.getSolanaTrendingPools(4);
+      const items: AutonomousScanItem[] = [];
+      for (const pool of trending) {
+        try {
+          const metrics = await coingecko.getSolanaTokenMetrics(pool.baseTokenMint);
+          const assessment = evaluateTokenRisk(metrics);
+          const item: AutonomousScanItem = {
+            id: `${pool.baseTokenMint}-${Date.now()}`,
+            scannedAt: new Date().toISOString(),
+            mint: pool.baseTokenMint,
+            symbol: assessment.symbol,
+            pairName: pool.pairName,
+            dex: pool.dex,
+            verdict: assessment.verdict,
+            recommendedAction: assessment.recommendedAction,
+            priceUsd: assessment.metrics.priceUsd,
+            liquidityUsd: assessment.metrics.topPoolLiquidityUsd,
+            drawdownPct: assessment.metrics.drawdownFromHighPct,
+            volatilityPct: assessment.metrics.volatility24hPct,
+            summary: assessment.summary,
+            citationsCount: assessment.citations.length,
+          };
+          items.push(item);
+          autonomousFeed.unshift(item);
+        } catch {
+          // Skip single pool if transient API error occurs
+        }
+      }
+      if (autonomousFeed.length > 20) {
+        autonomousFeed.length = 20;
+      }
+      latestTrendingScans = items;
+      lastScanAt = new Date().toISOString();
+      broadcastSse("scan", { lastScanAt, items, feed: autonomousFeed });
+    } catch {
+      // Keep server resilient if upstream trending endpoint temporarily throttles
+    } finally {
+      activeScanPromise = null;
+    }
+  })();
+  return activeScanPromise;
+}
+
 const ACTION_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
@@ -123,6 +204,64 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (method === "GET" && reqUrl.pathname === "/api/trending") {
+      if (latestTrendingScans.length === 0) {
+        await runAutonomousScanCycle();
+      }
+      sendJson(res, 200, {
+        lastScanAt,
+        items: latestTrendingScans,
+        feed: autonomousFeed,
+      });
+      return;
+    }
+
+    if (method === "POST" && reqUrl.pathname === "/api/scan-now") {
+      await runAutonomousScanCycle();
+      sendJson(res, 200, {
+        lastScanAt,
+        items: latestTrendingScans,
+        feed: autonomousFeed,
+      });
+      return;
+    }
+
+    if (method === "GET" && reqUrl.pathname === "/api/stream") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.write(
+        `event: scan\ndata: ${JSON.stringify({
+          lastScanAt,
+          items: latestTrendingScans,
+          feed: autonomousFeed,
+        })}\n\n`
+      );
+      sseClients.add(res);
+      req.on("close", () => {
+        sseClients.delete(res);
+      });
+      return;
+    }
+
+    if (method === "GET" && reqUrl.pathname === "/api/quote") {
+      const mint = reqUrl.searchParams.get("mint")?.trim() || "";
+      const amountAtomic = reqUrl.searchParams.get("amountAtomic")?.trim() || "1000000";
+      if (!isValidSolanaPubkey(mint)) {
+        sendJson(res, 400, { error: "Invalid Solana mint address" });
+        return;
+      }
+      const quote = await solana.getJupiterExitQuote({
+        inputMint: mint,
+        amountAtomic,
+      });
+      sendJson(res, 200, { quote });
+      return;
+    }
+
     if (method === "GET" && reqUrl.pathname === "/api/wallet") {
       const address = reqUrl.searchParams.get("address")?.trim();
       if (!address) {
@@ -206,9 +345,35 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: "Invalid Solana mint address" });
         return;
       }
+      const mode = reqUrl.searchParams.get("mode")?.trim() || "swap";
+      const amountAtomic = reqUrl.searchParams.get("amountAtomic")?.trim() || "1000000";
       const metrics = await coingecko.getSolanaTokenMetrics(mint);
       const assessment = evaluateTokenRisk(metrics);
       const memoText = `GeckoGuard|${assessment.symbol}|${assessment.verdict}|$${assessment.metrics.priceUsd}|liq=$${assessment.metrics.topPoolLiquidityUsd}|dd=${assessment.metrics.drawdownFromHighPct}%|cg=${assessment.evaluatedAt}`;
+
+      if (mode === "swap") {
+        const swapRes = await solana.buildJupiterSwapActionTx({
+          account,
+          inputMint: mint,
+          amountAtomic,
+          fallbackMemoText: memoText,
+        });
+        sendJson(res, 200, {
+          type: "transaction",
+          transaction: swapRes.transactionBase64,
+          mode: swapRes.mode,
+          outUsdcUi: swapRes.outUsdcUi ?? null,
+          priceImpactPct: swapRes.priceImpactPct ?? null,
+          routeLabels: swapRes.routeLabels ?? [],
+          message:
+            swapRes.mode === "jupiter_swap"
+              ? `Jupiter Exit-to-USDC (${swapRes.outUsdcUi} USDC via ${
+                  swapRes.routeLabels?.join(" -> ") || "Jupiter"
+                }) • Grounded by CoinGecko (${assessment.citations.length} citations)`
+              : `Grounded by CoinGecko (${assessment.citations.length} citations): ${assessment.summary}`,
+        });
+        return;
+      }
 
       const { transactionBase64 } = await solana.buildProtectiveActionTx({
         account,
@@ -218,6 +383,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, {
         type: "transaction",
         transaction: transactionBase64,
+        mode: "memo_proof",
         message: `Grounded by CoinGecko (${assessment.citations.length} citations): ${assessment.summary}`,
       });
       return;
@@ -233,4 +399,8 @@ server.listen(PORT, () => {
   console.log(
     `🦎 GeckoGuard running at http://localhost:${PORT} (CoinGecko tier: ${coingecko.getTier()}, Solana: ${solana.getCluster()})`
   );
+  void runAutonomousScanCycle();
+  setInterval(() => {
+    void runAutonomousScanCycle();
+  }, 45_000).unref();
 });

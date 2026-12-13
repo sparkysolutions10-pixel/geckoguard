@@ -167,7 +167,8 @@
       <p id="resSummary" style="margin:10px 0;"></p>
       <div id="resMetrics" class="metrics"></div>
       <div class="row" style="margin-top:10px;">
-        <button id="blinkBtn" class="secondary" onclick="buildBlinkTx()">Generate Solana Action (Blink) Tx</button>
+        <button id="blinkBtn" class="secondary" onclick="buildBlinkTx('swap')">Generate Jupiter Exit-to-USDC Blink</button>
+        <button id="memoBlinkBtn" class="secondary" onclick="buildBlinkTx('memo')">Generate Memo Proof Blink</button>
         <a id="explorerLink" href="#" target="_blank" rel="noopener" style="font-size:13px;color:var(--primary);font-weight:600;">View Pool / Token on Solscan ↗</a>
       </div>
       <div id="blinkBox" style="display:none;margin-top:12px;"></div>
@@ -178,6 +179,17 @@
     <section id="walletCard" class="card" style="display:none;">
       <h2>Wallet Holdings Risk Scan</h2>
       <div id="walletList"></div>
+    </section>
+
+    <section id="trendingCard" class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <div>
+          <h2 style="margin:0;">Autonomous Long-Tail Pool Radar (Live 45s Loop)</h2>
+          <div id="trendingMeta" style="font-size:12px;color:var(--muted);margin-top:2px;">Connecting to live SSE agent feed...</div>
+        </div>
+        <button id="scanNowBtn" class="secondary" onclick="scanTrendingNow()">Scan Trending Pools Now</button>
+      </div>
+      <div id="trendingList"></div>
     </section>
   </main>
 
@@ -236,8 +248,13 @@
       document.getElementById("resSummary").textContent = a.summary;
 
       const m = a.metrics;
+      const fmtPrice = Number(m.priceUsd) === 0
+        ? "$0"
+        : Number(m.priceUsd) < 0.01
+          ? `$${Number(m.priceUsd).toPrecision(4)}`
+          : `$${Number(m.priceUsd).toFixed(4)}`;
       document.getElementById("resMetrics").innerHTML = [
-        ["Price (USD)", `$${m.priceUsd}`],
+        ["Price (USD)", fmtPrice],
         ["24h Change", `${m.priceChange24hPct}%`],
         ["Pool Liquidity", `$${Number(m.topPoolLiquidityUsd).toLocaleString()}`],
         ["24h Drawdown", `${m.drawdownFromHighPct}%`],
@@ -256,20 +273,21 @@
       document.getElementById("blinkBox").style.display = "none";
     }
 
-    async function buildBlinkTx() {
+    async function buildBlinkTx(mode = "swap") {
       const mint = document.getElementById("mintInput").value.trim();
-      const account = document.getElementById("walletInput").value.trim() || "11111111111111111111111111111111";
+      const account = document.getElementById("walletInput").value.trim() || "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
       const box = document.getElementById("blinkBox");
       box.style.display = "block";
-      box.innerHTML = `<div class="cite">Building Solana Action transaction for ${account}...</div>`;
-      const res = await fetch(`/api/actions/protect?mint=${encodeURIComponent(mint)}`, {
+      box.innerHTML = `<div class="cite">Building Solana Action (${mode}) transaction for ${account}...</div>`;
+      const res = await fetch(`/api/actions/protect?mint=${encodeURIComponent(mint)}&mode=${encodeURIComponent(mode)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ account }),
       });
       const data = await res.json();
+      const modeBadge = data.mode ? `<strong>Mode:</strong> ${data.mode} ` : "";
       box.innerHTML = res.ok
-        ? `<div class="cite"><strong>Solana Action Tx (Base64):</strong><br/>${data.transaction}<br/><br/><strong>Message:</strong> ${data.message}</div>`
+        ? `<div class="cite">${modeBadge}<br/><strong>Solana Action Tx (Base64):</strong><br/>${data.transaction}<br/><br/><strong>Message:</strong> ${data.message}</div>`
         : `<div class="cite">Error: ${data.error}</div>`;
     }
 
@@ -297,8 +315,56 @@
       }
     }
 
+    function renderTrending(payload) {
+      const meta = document.getElementById("trendingMeta");
+      const list = document.getElementById("trendingList");
+      if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) {
+        meta.textContent = "Scanning Solana trending pools via CoinGecko...";
+        return;
+      }
+      meta.textContent = `Last autonomous scan: ${payload.lastScanAt || "live"} · ${payload.items.length} pools evaluated`;
+      list.innerHTML = payload.items.map((item) => `
+        <div class="cite" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;" onclick="evalPreset('${item.mint}')">
+          <div>
+            <span class="pill ${item.verdict}">${item.verdict}</span>
+            <strong> ${item.pairName}</strong> (${item.dex}) · Liq $${Number(item.liquidityUsd).toLocaleString()} · DD ${item.drawdownPct}% · ${item.citationsCount} citations
+          </div>
+          <span style="color:var(--primary);font-weight:700;white-space:nowrap;">Inspect ↗</span>
+        </div>
+      `).join("");
+    }
+
+    async function loadTrending() {
+      try {
+        const res = await fetch("/api/trending");
+        if (res.ok) renderTrending(await res.json());
+      } catch {}
+    }
+
+    async function scanTrendingNow() {
+      const btn = document.getElementById("scanNowBtn");
+      btn.disabled = true; btn.textContent = "Scanning...";
+      try {
+        const res = await fetch("/api/scan-now", { method: "POST" });
+        if (res.ok) renderTrending(await res.json());
+      } finally {
+        btn.disabled = false; btn.textContent = "Scan Trending Pools Now";
+      }
+    }
+
+    function connectSse() {
+      try {
+        const es = new EventSource("/api/stream");
+        es.addEventListener("scan", (ev) => {
+          try { renderTrending(JSON.parse(ev.data)); } catch {}
+        });
+      } catch {}
+    }
+
     loadHealth();
     evaluateMint();
+    loadTrending();
+    connectSse();
   </script>
 </body>
 </html>

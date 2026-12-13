@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: geckoguard
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COINGECKO_PRO_API_KEY
+        sync: false
+      - key: SOLANA_CLUSTER
+        value: mainnet-beta
